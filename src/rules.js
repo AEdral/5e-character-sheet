@@ -659,7 +659,7 @@
 	const numBonus = v => parseInt(String(v || "0").replace(/\s/g, "")) || 0;
 
 	function itemSnapshot (it) {
-		const pick = ["type", "ac", "dmg1", "dmg2", "dmgType", "property", "weight", "value", "bonusAc", "bonusWeapon", "bonusWeaponAttack", "bonusWeaponDamage", "strength", "stealth", "range", "rarity", "reqAttune", "weaponCategory", "weapon", "armor", "mastery", "bonusSavingThrow", "bonusSpellAttack", "bonusSpellSaveDc"];
+		const pick = ["type", "ac", "dmg1", "dmg2", "dmgType", "property", "weight", "value", "bonusAc", "bonusWeapon", "bonusWeaponAttack", "bonusWeaponDamage", "strength", "stealth", "range", "rarity", "reqAttune", "weaponCategory", "weapon", "armor", "mastery", "bonusSavingThrow", "bonusSpellAttack", "bonusSpellSaveDc", "ability"];
 		const s = {};
 		for (const k of pick) if (it[k] != null) s[k] = it[k];
 		return s;
@@ -735,6 +735,19 @@
 		for (const a of CS.ABIL) scores[a] = {base: Number(char.base?.[a] || 0), bonus: 0, extra: Number(char.extra?.[a] || 0), parts: []};
 		for (const b of g.ability) { scores[b.abil].bonus += b.amount; scores[b.abil].parts.push(`${b.from} ${CS.fmtMod(b.amount)}`); }
 		for (const a of CS.ABIL) { scores[a].total = Math.min(30, scores[a].base + scores[a].bonus + scores[a].extra); scores[a].mod = CS.mod(scores[a].total); }
+		// magic items worn (and attuned when they require it) that raise or set a score: Belt of Dwarvenkind +2,
+		// Ioun Stone; Amulet of Health 19, Belt of Giant Strength, Gauntlets of Ogre Power, Headband of Intellect…
+		const wornItems = (char.inventory || []).filter(i => i.equipped !== false && (!i.snap?.reqAttune || i.attuned) && (i.equipped || i.attuned));
+		for (const pass of ["bonus", "static"]) for (const i of wornItems) {
+			const full = D.itemIdx?.get(K(i.name, i.source));
+			const ab = i.snap?.ability || full?.ability; if (!ab || typeof ab !== "object") continue;
+			const label = i.displayName || i.name;
+			if (pass === "bonus") {
+				const cap = Number((JSON.stringify(full?.entries || "").match(/maximum of (\d+)/) || [])[1] || 20);
+				for (const a of CS.ABIL) if (typeof ab[a] === "number" && ab[a] > 0) { const nv = Math.min(Math.max(cap, scores[a].total), scores[a].total + ab[a]); if (nv > scores[a].total) { scores[a].parts.push(`${label} +${nv - scores[a].total}`); scores[a].total = nv; } }
+			} else for (const [a, v] of Object.entries(ab.static || {})) if (scores[a] && Number(v) > scores[a].total) { scores[a].parts.push(`${label}: ${v}`); scores[a].total = Math.min(30, Number(v)); scores[a].setBy = label; }
+		}
+		for (const a of CS.ABIL) scores[a].mod = CS.mod(scores[a].total);
 
 		// saves
 		for (const [a, v] of Object.entries(char.saveExtra || {})) if (v) g.saves[a] = g.saves[a] || "Custom";

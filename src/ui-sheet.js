@@ -158,22 +158,25 @@
 		const spellAtk = k.spellcasting.perClass.length ? h("div", {class: "ve-small ve-mt-1"}, ...k.spellcasting.perClass.map(p => h("div", null, h("b", null, p.cls), `: spell attack ${CS.fmtMod(p.attack)}, save DC ${p.dc} (${CS.ABIL_FULL[p.abil]})`))) : null;
 		const cantrips = c.spells.filter(s => s.level === 0).map(s => D.getSpell(s)).filter(Boolean);
 		const group = (kind, title, extra = []) => {
-			const items = all.filter(a => (kind === "limited" ? (a.uses || a.pool) : a.kind === kind));
+			const items = all.filter(a => (kind === "limited" ? (a.uses || a.pool) : kind === "other" ? (a.kind === "other" || a.kind === "special") : a.kind === kind));
 			if (!items.length && !extra.filter(Boolean).length) return null;
 			return h("div", {class: "ve-mt-2"}, h("div", {class: "cs5e-sub"}, title), ...extra, items.map(a => actionRow(a, c, all)));
 		};
 		const out = h("div", null, pills);
 		if (f === "limited") { out.append(group("limited", "Limited Use") || h("div", {class: "ve-muted ve-mt-2"}, "No limited-use features.")); return out; }
 		if (show("action")) out.append(group("action", "Actions", [
-			h("div", {class: "cs5e-sub2"}, "Attacks"),
+			h("div", {class: "cs5e-sub2"}, "Attacks", (() => { const n = CS.actions.attacksPerAction(k); return n > 1 ? h("span", {class: "ve-muted ve-small"}, ` · the Attack action makes ${n} attacks`) : null; })()),
 			h("table", {class: "ve-w-100 cs5e-tbl"}, h("thead", null, h("tr", null, ["Attack", "Range", "Hit", "Damage"].map(x => h("th", null, x)))), h("tbody", null, rows, unarmed)),
 			cantrips.length ? h("div", {class: "ve-mt-1 ve-small"}, h("b", null, "Cantrips: "), cantrips.map(sp => h("span", {class: "cs5e-inline"}, U.link("spell", sp)))) : null,
 			spellAtk,
 			all.some(a => a.kind === "action") ? h("div", {class: "cs5e-sub2 ve-mt-2"}, "Features") : null,
 		]));
-		if (show("bonus")) out.append(group("bonus", "Bonus Actions") || (f === "bonus" ? h("div", {class: "ve-muted ve-mt-2"}, "No bonus actions.") : ""));
+		// two Light weapons in hand: the extra attack of the off hand
+		const lights = (c.inventory || []).filter(i => i.equipped && i.snap?.weapon && (i.snap.property || []).some(p => R.typeCode(typeof p === "object" ? p.uid : p) === "L"));
+		const twf = lights.length >= 2 ? h("div", {class: "ve-small ve-mb-1"}, h("b", null, "Off-hand attack"), " (two Light weapons): when you take the Attack action with one, you can attack with the other as a Bonus Action; no ability modifier to its damage unless it is negative.") : null;
+		if (show("bonus")) out.append(group("bonus", "Bonus Actions", [twf]) || (f === "bonus" ? h("div", {class: "ve-muted ve-mt-2"}, "No bonus actions.") : ""));
 		if (show("reaction")) out.append(group("reaction", "Reactions", [h("div", {class: "ve-small ve-mb-1"}, U.str("{@action Opportunity Attack|XPHB}"))]));
-		if (show("other")) out.append(group("other", "Other (limited use)") || (f === "other" ? h("div", {class: "ve-muted ve-mt-2"}, "Nothing else.") : ""));
+		if (show("other")) out.append(group("other", "Other features (on your turn, when you hit, limited use…)") || (f === "other" ? h("div", {class: "ve-muted ve-mt-2"}, "Nothing else.") : ""));
 		if (show("action")) out.append(h("div", {class: "ve-mt-2"}, h("div", {class: "cs5e-sub"}, "Actions in Combat"),
 			U.str("{@action Attack|XPHB}, {@action Dash|XPHB}, {@action Disengage|XPHB}, {@action Dodge|XPHB}, {@action Help|XPHB}, {@action Hide|XPHB}, {@action Influence|XPHB}, {@action Magic|XPHB}, {@action Ready|XPHB}, {@action Search|XPHB}, {@action Study|XPHB}, {@action Utilize|XPHB}", "div", "ve-small")));
 		return out;

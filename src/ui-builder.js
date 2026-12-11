@@ -650,8 +650,10 @@
 			c.inventory.length ? h("table", {class: "ve-w-100 cs5e-tbl"},
 				h("thead", null, h("tr", null, ["Equip", "Name", "Qty", "Weight", "Attune", ""].map(t => h("th", null, t)))),
 				h("tbody", null, c.inventory.map((it, i) => h("tr", null,
-					h("td", null, h("input", {type: "checkbox", checked: it.equipped, on: {change: e => commit(x => { x.inventory[i].equipped = e.target.checked; })}})),
-					h("td", null, it.source ? U.link("item", it, it.displayName || it.name) : h("input", {type: "text", class: "ve-form-control ve-input-xs", value: it.name, on: {change: e => commit(x => { x.inventory[i].name = e.target.value; })}})),
+					// equipping an item that needs attunement attunes it too, while there is a free slot (3 at most)
+					h("td", null, h("input", {type: "checkbox", checked: it.equipped, on: {change: e => commit(x => { const t = x.inventory[i]; t.equipped = e.target.checked; if (t.equipped && t.snap?.reqAttune && !t.attuned && x.inventory.filter(o => o.attuned).length < 3) t.attuned = true; })}})),
+					h("td", null, it.source ? U.link("item", it, it.displayName || it.name) : h("input", {type: "text", class: "ve-form-control ve-input-xs", value: it.name, on: {change: e => commit(x => { x.inventory[i].name = e.target.value; })}}),
+						it.equipped && it.snap?.reqAttune && !it.attuned ? h("div", {class: "ve-small", style: "color:#c0392b"}, "Not attuned: its magic does not work (3 attuned items at most)") : null),
 					h("td", null, h("input", {type: "number", class: "ve-form-control ve-input-xs cs5e-num", min: 0, value: it.qty, on: {change: e => commit(x => { x.inventory[i].qty = Math.max(0, Number(e.target.value) || 0); })}})),
 					h("td", {class: "ve-small"}, it.snap?.weight ? `${(it.snap.weight * it.qty).toFixed(1)} lb.` : "—"),
 					h("td", null, it.snap?.reqAttune ? h("input", {type: "checkbox", checked: it.attuned, on: {change: e => commit(x => { x.inventory[i].attuned = e.target.checked; })}}) : ""),

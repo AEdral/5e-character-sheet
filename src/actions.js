@@ -89,15 +89,17 @@
 		else if ((m = t.match(/(?:a )?number of times equal to (1 \+ )?your (\w+) modifier/))) {
 			const a = Object.keys(CS.ABIL_FULL).find(k => CS.ABIL_FULL[k].toLowerCase() === m[2]);
 			max = Math.max(1, (a ? ctx.scores[a].mod : 0) + (m[1] ? 1 : 0));
-		} else if ((m = t.split(/(?<=[.!?])\s+/).filter(x => !/at \d+\w* level/.test(x)).join(" ").match(/you can use (?:this (?:feature|trait|ability)|it|[\w' ]{2,30}?) (once|twice|three times|four times)\b/))) max = NUM[m[1]];
+		} else if ((m = t.split(/(?<=[.!?])\s+/).filter(x => !/at \d+\w* level|at level \d+/.test(x)).join(" ").match(/you can use (?:this (?:feature|trait|ability)|it|[\w' ]{2,30}?) (once|twice|three times|four times)\b/))) max = NUM[m[1]];
 		else if ((m = t.match(/you have (one|two|three|four|five|six|\d+) ([\w ]+?) (?:dice|points)\b/))) max = NUM[m[1]] || Number(m[1]);
-		else if (/once you use (?:this|it|[\w' ]+?),? you (?:can't|cannot|must finish)|must finish a (?:short or long|long) rest before you can (?:use|do) (?:it|this|so) again|can't (?:do so|use (?:it|this \w+)) again until you finish|must (?:then )?finish a (?:short or long|long) rest to use (?:your |this |it )?[\w' ]*again/.test(t)) max = 1;
+		else if (/once you use (?:this|it|[\w' ]+?),? you (?:can't|cannot|must finish)|must finish a (?:short or long|long) rest before you can (?:use|do|cast|summon|activate|regain) [\w' ]{0,40}?again|can't (?:do so|use|cast|summon|activate|regain) [\w' ]{0,40}?again until you finish|must (?:then )?finish a (?:short or long|long) rest to use (?:your |this |it )?[\w' ]*again/.test(t)) max = 1;
 		const col = /expended|regain|number of times|uses/.test(t) ? ctx.column?.(ctx.name) : null;
 		if (max == null && col) max = col;
 		if (max == null) return null;
 		if (!reset) { if (!col) return null; }
 		// "beginning at 6th level, you can use it twice"
-		for (const s of t.matchAll(/(?:beginning|starting) at (\d+)\w* level,? you can use (?:it|this feature|your [\w' ]+?|[\w' ]+?) (twice|three times|four times)/g)) if ((ctx.clsLevel || ctx.level) >= Number(s[1])) max = Math.max(max, NUM[s[2]]);
+		for (const s of t.matchAll(/(?:beginning|starting) at (?:(\d+)\w* level|level (\d+)),? you can use (?:it|this feature|your [\w' ]+?|[\w' ]+?) (twice|three times|four times)/g)) if ((ctx.clsLevel || ctx.level) >= Number(s[1] || s[2])) max = Math.max(max, NUM[s[3]]);
+		// "you can use it twice between long rests starting at 13th level and three times … starting at 17th level"
+		for (const s of t.matchAll(/(twice|three times|four times)[^.]{0,60}?starting at (?:(\d+)\w* level|level (\d+))/g)) if ((ctx.clsLevel || ctx.level) >= Number(s[2] || s[3])) max = Math.max(max, NUM[s[1]]);
 		return {max, reset: reset || "long", pool: pool || max > 20};
 	}
 
@@ -113,6 +115,25 @@
 	const costOf0 = text => { const m = text.toLowerCase().match(/\b(?:spend|expend) (\d+(?:\s*(?:or more|to \d+))?) (ki|focus|sorcery) points?\b/); return m ? `${m[1]} ${CS.cap(m[2])} Point${m[1] === "1" ? "" : "s"}` : null; };
 
 	const costOf = text => costOf0(text) || (/expend (?:one|a) superiority die/i.test(text) ? "1 Superiority Die" : null);
+
+	/* features the text alone does not place: things done on your turn without an action ("special"), or entries that
+	 * only improve another feature ("skip"). Names are matched without "(two uses)", "(CR 1)", "(d10)"… */
+	const KNOWN = {
+		"reckless attack": "special", "brutal strike": "special", "improved brutal strike": "skip", "instinctive pounce": "special",
+		"action surge": "special", "indomitable": "special", "studied attacks": "skip", "tactical shift": "special",
+		"sneak attack": "special", "cunning strike": "special", "improved cunning strike": "skip", "devious strikes": "special",
+		"divine smite": "special", "stunning strike": "special", "flurry of blows": "bonus", "martial arts": "bonus", "deflect attacks": "reaction",
+		"feline agility": "special", "breath weapon": "action", "relentless rage": "special",
+		"extra attack": "skip", "two extra attacks": "skip", "three extra attacks": "skip", "destroy undead": "skip", "song of rest": "special",
+		"metamagic": "special", "sorcerous restoration": "skip", "arcane recovery": "special", "natural recovery": "special",
+		"vigilant defender": "reaction", "rapid strike": "special", "eldritch strike": "skip", "war magic": "special", "improved war magic": "skip",
+		"magical cunning": "special", "font of inspiration": "skip", "lucky": "special", "luck": "special",
+		"fanatical focus": "special", "keeper of souls": "special", "order's wrath": "special", "guarded mind": "special", "protective bond": "reaction",
+		"unerring accuracy": "special", "stalker's flurry": "special", "distant strike": "special", "radiant soul": "special", "spell bombardment": "special",
+		"relentless avenger": "special", "magical ambush": "special", "supreme sneak": "skip", "thief's reflexes": "special", "ambush master": "special",
+		"restoring touch": "skip", "improved warding flare": "skip", "improved duplicity": "skip", "greater divine intervention": "skip", "sear undead": "skip",
+		"intoxicated frenzy": "skip", "improved combat superiority": "skip", "master of runes": "skip",
+	};
 
 	/* ---------------- sources ---------------- */
 
@@ -166,6 +187,7 @@
 				return null;
 			}
 			if (!kind && !uses && !share) return null;
+			if (parent && out.includes(parent) && kind === parent.kind && !uses && !share) return null;
 			const id = `${src.group}:${src.ce?.cls.name || src.origin}:${name}`.toLowerCase();
 			if (seen.has(id)) return null;
 			seen.add(id);
@@ -174,16 +196,28 @@
 			return a;
 		};
 		for (const s0 of sources(char, calc)) {
-			const s = {...s0, entries: deref(s0.entries)};
-			if (/^(ability score improvement|spellcasting|pact magic|epic boon|proficiencies|subclass)/i.test(s.name)) continue;
-			const top = add(s, s.name, s.entries, null);
-			const walkKids = (ents, parent, d) => {
-				for (const ch of namedChildren(ents)) {
-					const a = add(s, ch.name, ch.entries || [], parent);
-					if (d < 2) walkKids(ch.entries || [], a || parent, d + 1);
-				}
-			};
-			walkKids(s.entries, top || {name: s.name}, 0);
+			// one odd feature must not take the whole list down
+			try {
+				const s = {...s0, entries: deref(s0.entries)};
+				if (/^(ability score improvement|spellcasting|pact magic|epic boon|proficiencies|subclass|weapon mastery|\w+ subclass$)/i.test(s.name)) continue;
+				// "Indomitable (two uses)", "Action Surge (two uses)": an improvement of a feature already listed
+				const baseName = s.name.match(/^(.+?) \((?:two|three|four) uses?\)$/i);
+				if (baseName && calc.features.some(f => f.name.toLowerCase() === baseName[1].toLowerCase())) continue;
+				const known = KNOWN[s.name.toLowerCase().replace(/\s*\((?:\d+|two|three)[^)]*\)$/, "")];
+				let top = add(s, s.name, s.entries, null);
+				if (known === "skip") { if (top) out.splice(out.indexOf(top), 1); continue; }
+				if (!top && known && !seen.has(`${s.group}:${s.ce?.cls.name || s.origin}:${s.name}`.toLowerCase())) {
+					top = {id: `${s.group}:${s.ce?.cls.name || s.origin}:${s.name}`.toLowerCase(), name: s.name, kind: known, uses: null, share: null, cost: null, origin: s.origin, group: s.group, tag: s.tag, entries: s.entries, parentName: null};
+					seen.add(top.id); out.push(top);
+				} else if (top && known && top.kind === "other") top.kind = known;
+				const walkKids = (ents, parent, d) => {
+					for (const ch of namedChildren(ents)) {
+						const a = add(s, ch.name, ch.entries || [], parent);
+						if (d < 2) walkKids(ch.entries || [], a || parent, d + 1);
+					}
+				};
+				walkKids(s.entries, top || {name: s.name}, 0);
+			} catch (e) { console.warn("[5etools Characters] action", s0?.name, e); }
 		}
 		// "you regain all expended uses of Bardic Inspiration when you finish a short or long rest" (Font of Inspiration...)
 		for (const s of sources(char, calc)) {
@@ -199,6 +233,19 @@
 			if (pool) { a.pool = pool.id; a.poolName = pool.name; if (!a.uses || a.uses.max === pool.uses.max) a.uses = null; }
 		}
 		return out;
+	};
+
+	/** how many attacks the Attack action makes (Extra Attack and its improvements, Thirsting Blade…) */
+	A.attacksPerAction = calc => {
+		let n = 1;
+		for (const f of calc.features) {
+			const nm = f.name.toLowerCase();
+			if (/^extra attack \(3\)|^three extra attacks/.test(nm)) n = Math.max(n, 4);
+			else if (/^extra attack \(2\)|^two extra attacks/.test(nm)) n = Math.max(n, 3);
+			else if (/^extra attack$/.test(nm)) n = Math.max(n, 2);
+		}
+		if (calc.optfeatures.some(o => /^thirsting blade$/i.test(o.of.name))) n = Math.max(n, 2);
+		return n;
 	};
 
 	/** expended uses after a rest */
