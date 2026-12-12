@@ -443,6 +443,11 @@
 		const page = h("div", {class: "cs5e-page"});
 		page.append(statHead("Spells"));
 		if (sc.slots.length || sc.pact) page.append(slotTable(sc.slots, sc.pact));
+		if (sc.perClass.length && c.settings.abilityMethod === "pointbuy" && 27 - R.pointBuySpent(c.base) > 0) {
+			const ab = [...new Set(sc.perClass.map(p => p.abil))].map(a => `${CS.ABIL_FULL[a]} ${k.scores[a].total} (${CS.fmtMod(k.scores[a].mod)})`).join(", ");
+			page.append(h("div", {class: "cs5e-warn ve-small ve-flex-v-center cs5e-gap"}, h("span", {class: "ve-grow"}, `You still have ${27 - R.pointBuySpent(c.base)} point-buy points to spend. Your spellcasting scores are ${ab}, and they set how many spells you can prepare.`), U.btn("Abilities", () => app.goStep("abilities"), "ve-btn-default ve-btn-xs")));
+		}
+		if (sc.perClass.length > 1) page.append(h("p", {class: "ve-muted ve-small"}, "Multiclassing: each class keeps its own spells. You learn and prepare them with that class's own ability and level, and what one class prepares doesn't count toward another's limit. Spell slots are shared."));
 		if (!sc.perClass.length) page.append(h("p", {class: "ve-muted"}, "Your classes don't have the Spellcasting or Pact Magic feature. Spells from species, backgrounds and feats are chosen where they are granted."));
 
 		for (const pc of sc.perClass) {
@@ -462,6 +467,9 @@
 				pc.spellbook ? chip("Spellbook", `${nBook} spells`, false, `${pc.spellbook} free from levels`) : null,
 				granted.length ? chip("Granted (free)", granted.length, false, "don't count") : null,
 				chip("Max Spell Level", pc.maxLevel ? CS.ordinal(pc.maxLevel) : "Cantrips only")));
+			card.append(h("div", {class: "ve-small ve-muted ve-mt-1"}, howText(pc, k, nL, nBook)));
+			const prepFull = pc.mode === "prepared" && pc.prepared != null && nL >= pc.prepared;
+			if (prepFull && !pc.spellbook && pc.maxLevel > 0) card.append(h("div", {class: "ve-small ve-mt-1"}, `Your prepared list is full (${nL}/${pc.prepared}): remove a spell to prepare a different one. You can change them after a long rest.`));
 			// level tabs: pick cantrips first, then 1st level, and so on (higher levels are shown locked)
 			const allAvail = R.availableSpells(k, pc).filter(x => D.isAllowed(x.spell));
 			const allSpellsAt = l => l <= 9 && allAvail.some(x => x.spell.level === l);
@@ -476,7 +484,7 @@
 				if (isGranted(sp)) return h("span", {class: "cs5e-tag"}, "Granted");
 				if (has(sp)) return U.btn("Remove", () => commit(ch => { ch.spells = ch.spells.filter(q => !(q.cls === pc.cls && K(q.name, q.source) === K(sp.name, sp.source))); }), "ve-btn-danger ve-btn-xs");
 				const label = sp.level === 0 ? "Learn" : pc.spellbook ? "Add" : pc.mode === "known" ? "Learn" : "Prepare";
-				return U.btn(label, () => commit(ch => { ch.spells.push({name: sp.name, source: sp.source, level: sp.level, cls: pc.cls, prepared: !pc.spellbook || nL < (pc.prepared || 0)}); }), "ve-btn-primary ve-btn-xs", {disabled: full(sp) || sp.level > Math.max(pc.maxLevel, 0)});
+				return U.btn(label, () => commit(ch => { ch.spells.push({name: sp.name, source: sp.source, level: sp.level, cls: pc.cls, prepared: !pc.spellbook || nL < (pc.prepared || 0)}); }), "ve-btn-primary ve-btn-xs", {disabled: full(sp) || sp.level > Math.max(pc.maxLevel, 0), title: sp.level > Math.max(pc.maxLevel, 0) ? `Needs a higher ${pc.cls} level` : full(sp) ? (sp.level === 0 ? "All your cantrips are chosen" : pc.mode === "known" ? "You know as many spells as you can" : "Your prepared list is full: remove one first") : ""});
 			};
 			const known = [
 				...granted.map(g => ({spell: D.findByUid(D.spells, g.uid), tag: g.how, granted: true})),
@@ -505,7 +513,7 @@
 				cur.length ? h("div", {class: "cs5e-spell-known"}, cur.map(x => h("div", {class: "cs5e-spell-row"},
 					U.link("spell", x.spell),
 					x.granted ? h("span", {class: "cs5e-tag"}, x.tag) : null,
-					!x.granted && x.spell.level > 0 && pc.spellbook ? h("label", {class: "ve-flex-v-center ve-small cs5e-gap-s"}, h("input", {type: "checkbox", checked: x.entry.prepared, on: {change: e => commit(ch => { const t = ch.spells.find(q => q.cls === pc.cls && K(q.name, q.source) === K(x.spell.name, x.spell.source)); if (t) t.prepared = e.target.checked; })}}), "Prepared") : null,
+					!x.granted && x.spell.level > 0 && pc.spellbook ? h("label", {class: "ve-flex-v-center ve-small cs5e-gap-s"}, h("input", {type: "checkbox", checked: x.entry.prepared, disabled: !x.entry.prepared && pc.prepared != null && nL >= pc.prepared, title: !x.entry.prepared && pc.prepared != null && nL >= pc.prepared ? `You already prepare ${pc.prepared} spells: unprepare one first` : "", on: {change: e => commit(ch => { const t = ch.spells.find(q => q.cls === pc.cls && K(q.name, q.source) === K(x.spell.name, x.spell.source)); if (t) t.prepared = e.target.checked; })}}), "Prepared") : null,
 					h("span", {class: "ve-grow"}),
 					!x.granted ? U.btn("Remove", () => commit(ch => { ch.spells = ch.spells.filter(q => !(q.cls === pc.cls && K(q.name, q.source) === K(x.spell.name, x.spell.source))); }), "ve-btn-danger ve-btn-xs") : null,
 				))) : h("div", {class: "ve-muted ve-small ve-mb-1"}, "None chosen yet."),
@@ -534,6 +542,23 @@
 		page.append(h("div", {class: "cs5e-next"}, U.btn("Next: Equipment →", () => app.goStep("equipment"), "ve-btn-primary")));
 		return page;
 	}
+	// how the limits of a class are worked out, in words
+	function howText (pc, k, nL, nBook) {
+		const A = CS.ABIL_FULL[pc.abil];
+		let prep = "";
+		if (pc.prepFormula) {
+			const raw = pc.level + pc.mod;
+			prep = `${A} modifier (${CS.fmtMod(pc.mod)}) + ${pc.cls} level (${pc.level}) = ${pc.prepared}${raw < 1 ? " (minimum 1)" : ""}`;
+		} else if (pc.prepared != null) prep = `${pc.prepared}, from the ${pc.cls} table at level ${pc.level}`;
+		if (pc.spellbook) {
+			return `Spellbook: you get ${pc.spellbook} spells for free from your ${pc.cls} levels and can copy more from scrolls and books (you have ${nBook}). `
+				+ `You prepare ${prep} of them; tick "Prepared" next to each. Spells with the ritual tag can be cast as rituals straight from the book without preparing them. You can change the prepared ones after a long rest.`;
+		}
+		if (pc.mode === "known") return `You know ${pc.prepared} spells (${pc.cls} table at level ${pc.level}); they are always ready. When you gain a level in this class you can swap one for another.`;
+		if (pc.prepared != null) return `You know every spell on the ${pc.cls} list you have slots for and prepare ${prep} of them each day. You can change them after a long rest.`;
+		return "";
+	}
+
 	const chip = (l, v, warn, note) => h("div", {class: `cs5e-chip ${warn ? "cs5e-chip--warn" : ""}`}, h("div", {class: "cs5e-chip__v"}, v), h("div", {class: "cs5e-chip__l"}, l), note ? h("div", {class: "cs5e-chip__note"}, note) : null);
 	const left = n => n > 0 ? `${n} left to choose` : n === 0 ? "complete" : `${-n} too many`;
 	B.chip = chip;

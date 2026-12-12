@@ -611,6 +611,7 @@
 			perClass.push({
 				i: ce.i, cls: ce.cls.name, clsSource: ce.cls.source, listClass, level: ce.level, abil, mod,
 				dc: 8 + pb + mod, attack: pb + mod, cantrips, prepared, mode,
+				prepFormula: mode === "prepared" && !progAt(pick("preparedSpellsProgression"), ce.level) ? pick("preparedSpells") || null : null,
 				spellbook: fixed ? fixed.slice(0, ce.level).reduce((a, b) => a + b, 0) : null,
 				maxLevel, prog, ownSlots,
 			});

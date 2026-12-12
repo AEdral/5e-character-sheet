@@ -201,9 +201,19 @@
 				h("div", {class: "cs5e-slotbox__row"}, h("div", {class: "cs5e-slot"}, h("div", {class: "cs5e-slot__l"}, CS.ordinal(sc.pact.level)), h("div", null, boxes(sc.pact.count, "pact")), h("div", {class: "cs5e-slot__n"}, `${sc.pact.count - Math.min(sc.pact.count, t.slotsUsed.pact || 0)}/${sc.pact.count}`)))));
 		}
 
+		const prepInfo = sc.perClass.filter(p => p.mode === "prepared" && p.prepared != null && p.maxLevel > 0).map(p => {
+			const n = c.spells.filter(s => s.cls === p.cls && s.level > 0 && s.prepared).length;
+			return `${p.cls}: ${n}/${p.prepared} prepared`;
+		});
+		if (prepInfo.length) out.append(h("div", {class: "ve-flex-v-center cs5e-gap ve-small ve-mb-1"}, h("span", {class: "ve-muted"}, prepInfo.join(" \u00b7 ")),
+			U.btn("Change prepared spells", () => app.openBuilder("spells"), "ve-btn-default ve-btn-xs"), h("span", {class: "ve-muted"}, "after a long rest")));
 		const byLvl = {};
 		const add = (sp, meta) => { (byLvl[sp.level] = byLvl[sp.level] || []).push({sp, ...meta}); };
-		for (const s of c.spells) { const sp = D.getSpell(s); if (sp && (sp.level === 0 || s.prepared)) add(sp, {from: s.cls, tag: sp.level ? "Prepared" : ""}); }
+		for (const s of c.spells) {
+			const sp = D.getSpell(s); if (!sp) continue;
+			if (sp.level === 0 || s.prepared) add(sp, {from: s.cls, tag: sp.level ? "Prepared" : ""});
+			else if (sp.meta?.ritual && sc.perClass.find(p => p.cls === s.cls)?.spellbook) add(sp, {from: s.cls, tag: "Spellbook, ritual only"});
+		}
 		for (const g of k.grants.spells) { const sp = D.findByUid(D.spells, g.uid); if (sp) add(sp, {from: g.from, tag: g.how + (g.uses ? `, ${g.uses}` : "")}); }
 		const levels = Object.keys(byLvl).map(Number).sort((a, b) => a - b);
 		for (const l of levels) {
