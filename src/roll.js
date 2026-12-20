@@ -1,5 +1,5 @@
 /* Dice rolls from the sheet: sent to Roll20 when a Roll20 game is open, otherwise rolled with the 5etools dice roller.
- * Dice are rolled only from the right-click menu (roll / advantage / disadvantage). */
+ * Left click = one normal roll; right click = menu with advantage / disadvantage. */
 (function () {
 	const CS = globalThis.CS5E;
 	const fmt = n => (n ? CS.fmtMod(n) : "");
@@ -151,6 +151,8 @@
 	CS.roll20Texts = (spec, adv, charName) => {
 		const cn = fld("charname", plain(charName));
 		const flag = adv > 0 ? fld("advantage", 1) : adv < 0 ? fld("disadvantage", 1) : fld("normal", 1);
+		// second d20 only with advantage/disadvantage: a normal roll shows a single die
+		const r2 = base => (adv ? `{{r2=${inl(base)}}}` : "");
 		if (spec.spell && !spec.rolls.length) return [spellCardText(spec.spell, charName)];
 		const d20s = spec.rolls.filter(r => r.d20 != null || /^[12]d20/.test(r.formula || ""));
 		const dmgs = spec.rolls.filter(r => !d20s.includes(r));
@@ -163,7 +165,7 @@
 				const f = adv ? `${adv > 0 ? "2d20kh1" : "2d20kl1"}${mod ? CS.fmtMod(mod) : ""}` : base;
 				return [`&{template:simple}${fld("rname", "Initiative")}${fld("mod", CS.fmtMod(mod))}{{r1=[[${f.replace(/[^\dd+\-khl]/gi, "")} &{tracker}]]}}${fld("normal", 1)}${cn}`];
 			}
-			return [`&{template:simple}${fld("rname", plain(spec.title))}${fld("mod", CS.fmtMod(mod))}{{r1=${inl(base)}}}${flag}{{r2=${inl(base)}}}${cn}`];
+			return [`&{template:simple}${fld("rname", plain(spec.title))}${fld("mod", CS.fmtMod(mod))}{{r1=${inl(base)}}}${flag}${r2(base)}${cn}`];
 		}
 		// attacks and damage: one card per attack roll (Eldritch Blast beams...), or one damage card
 		const groups = [];
@@ -186,7 +188,7 @@
 			if (g.atk) {
 				const mod = Number((String(g.atk.formula).match(/[+-]\d+$/) || [0])[0]);
 				const base = `1d20${mod ? CS.fmtMod(mod) : ""}`;
-				t += `${fld("mod", CS.fmtMod(mod))}{{r1=${inl(base)}}}${flag}{{r2=${inl(base)}}}${fld("attack", 1)}`;
+				t += `${fld("mod", CS.fmtMod(mod))}{{r1=${inl(base)}}}${flag}${r2(base)}${fld("attack", 1)}`;
 			}
 			t += fld("range", plain([meta.levelText, meta.range].filter(Boolean).join(" \u00b7 ") || meta.range || ""));
 			const main = g.dmg.filter(r => !/^Two-handed/.test(nameOf(r.label)));
@@ -267,12 +269,18 @@
 		menuEl.style.top = `${Math.min(evt.clientY, H - rect.height - 8)}px`;
 	};
 
-	/** attributes to make an element rollable: dice are rolled only from the right-click menu (roll / advantage / disadvantage);
-	 * a left click never rolls, it runs onClick if given (e.g. show the spell's text). specFn null = menu without roll entries. */
-	CS.rollable = (specFn, conditional = [], title = "Right-click to roll", extras = [], onClick = null) => ({
+	/** attributes to make an element rollable: left click = one normal roll, right click = menu (roll / advantage / disadvantage).
+	 * onClick(e) runs first and returns true when it handled the click (e.g. showing a spell's text): then nothing is rolled.
+	 * specFn null = no roll entries (the menu only has the extras). */
+	CS.rollable = (specFn, conditional = [], title = "Click to roll \u00b7 right-click for advantage/disadvantage", extras = [], onClick = null) => ({
 		class: "cs5e-roll", title,
 		on: {
-			click: e => { if (!onClick || e.target.closest("a, input, button")) return; onClick(e); },
+			click: e => {
+				if (e.target.closest("a, input, button")) return;
+				if (onClick && onClick(e)) return;
+				const s = specFn?.(null);
+				if (s) CS.roll(s, null, {adv: 0});
+			},
 			contextmenu: e => { if (e.target.closest("a")) return; CS.rollMenu(e, specFn && (en => specFn(en)), conditional, extras); },
 		},
 	});

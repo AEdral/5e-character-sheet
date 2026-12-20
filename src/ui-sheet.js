@@ -228,16 +228,19 @@
 				const spec = CS.spellRollSpec(sp, pc, k);
 				const dmg = spec ? CS.damageText(spec) : "";
 				const card = () => CS.roll(CS.spellCardSpec(sp, pc));
-				// left click: show/hide the spell's text under the row; right click: roll menu (or just the spell card)
+				// click on the name cell: show/hide the spell's text under the row; elsewhere: one roll (or the spell card); right click: roll menu
 				let info = null;
 				const toggleInfo = e => {
+					if (spec && !e.target.closest("td:first-child")) { return false; }
+					if (!spec && !e.target.closest("td:first-child")) { card(); return true; }
 					const row = e.currentTarget;
-					if (info) { info.remove(); info = null; return; }
+					if (info) { info.remove(); info = null; return true; }
 					info = h("tr", {class: "cs5e-spinfo"}, h("td", {colspan: 6}, U.rd([...(sp.entries || []), ...(sp.entriesHigherLevel || [])])));
 					row.after(info);
+					return true;
 				};
 				const rowAttrs = CS.rollable(spec ? en => CS.spellRollSpec(sp, pc, k, en) : null, spec ? CS.conditionalRiders(k, "spell", sp) : [],
-					spec ? "Click for the spell's text \u00b7 right-click to roll" : "Click for the spell's text \u00b7 right-click to post the spell card",
+					spec ? "Click the name for the spell's text \u00b7 click to roll \u00b7 right-click for advantage/disadvantage" : "Click the name for the spell's text \u00b7 click to post the spell card",
 					[{label: "Post Spell Card to Roll20", run: card}], toggleInfo);
 				return h("tr", rowAttrs,
 					h("td", null, U.link("spell", sp), h("div", {class: "ve-muted ve-small"}, [x.from, x.tag, l > 0 && isPact && !/Arcanum/.test(x.tag || "") ? "Pact slot" : null].filter(Boolean).join(" \u00b7 "))),
