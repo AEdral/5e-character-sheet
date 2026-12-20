@@ -1,5 +1,5 @@
 /* Dice rolls from the sheet: sent to Roll20 when a Roll20 game is open, otherwise rolled with the 5etools dice roller.
- * Shift-click = advantage, Ctrl/Alt-click = disadvantage. */
+ * Dice are rolled only from the right-click menu (roll / advantage / disadvantage). */
 (function () {
 	const CS = globalThis.CS5E;
 	const fmt = n => (n ? CS.fmtMod(n) : "");
@@ -250,10 +250,12 @@
 		const enabled = new Set(conditional.filter(r => r.defaultOn).map(r => r.name));
 		const go = adv => { const spec = specFn(enabled); closeMenu(); if (spec) CS.roll(spec, null, {adv}); };
 		menuEl = h("div", {class: "cs5e-menu ve-flex-col"},
-			h("button", {type: "button", class: "cs5e-menu__i", on: {click: () => go(0)}}, "Roll"),
-			h("button", {type: "button", class: "cs5e-menu__i", on: {click: () => go(1)}}, "Roll with Advantage"),
-			h("button", {type: "button", class: "cs5e-menu__i", on: {click: () => go(-1)}}, "Roll with Disadvantage"),
-			extras.length ? h("div", {class: "cs5e-menu__sep"}) : null,
+			specFn ? [
+				h("button", {type: "button", class: "cs5e-menu__i", on: {click: () => go(0)}}, "Roll"),
+				h("button", {type: "button", class: "cs5e-menu__i", on: {click: () => go(1)}}, "Roll with Advantage"),
+				h("button", {type: "button", class: "cs5e-menu__i", on: {click: () => go(-1)}}, "Roll with Disadvantage"),
+			] : null,
+			specFn && extras.length ? h("div", {class: "cs5e-menu__sep"}) : null,
 			extras.map(x => h("button", {type: "button", class: "cs5e-menu__i", on: {click: () => { closeMenu(); x.run(); }}}, x.label)),
 			conditional.length ? h("div", {class: "cs5e-menu__sep"}) : null,
 			conditional.map(r => h("label", {class: "cs5e-menu__chk"}, h("input", {type: "checkbox", checked: enabled.has(r.name), on: {change: e => { if (e.target.checked) enabled.add(r.name); else enabled.delete(r.name); }}}),
@@ -265,12 +267,13 @@
 		menuEl.style.top = `${Math.min(evt.clientY, H - rect.height - 8)}px`;
 	};
 
-	/** attributes to make an element rollable: click = roll (Shift adv, Ctrl dis), right click = menu */
-	CS.rollable = (specFn, conditional = [], title = "Click to roll \u00b7 right-click for advantage/disadvantage", extras = []) => ({
+	/** attributes to make an element rollable: dice are rolled only from the right-click menu (roll / advantage / disadvantage);
+	 * a left click never rolls, it runs onClick if given (e.g. show the spell's text). specFn null = menu without roll entries. */
+	CS.rollable = (specFn, conditional = [], title = "Right-click to roll", extras = [], onClick = null) => ({
 		class: "cs5e-roll", title,
 		on: {
-			click: e => { if (e.target.closest("a, input, button")) return; const s = specFn(null); if (s) CS.roll(s, e); },
-			contextmenu: e => { if (e.target.closest("a")) return; CS.rollMenu(e, en => specFn(en), conditional, extras); },
+			click: e => { if (!onClick || e.target.closest("a, input, button")) return; onClick(e); },
+			contextmenu: e => { if (e.target.closest("a")) return; CS.rollMenu(e, specFn && (en => specFn(en)), conditional, extras); },
 		},
 	});
 
